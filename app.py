@@ -91,7 +91,7 @@ def fred_series(series_id: str, start_date: str) -> pd.Series:
     r.raise_for_status()
     obs = r.json().get("observations", [])
     if not obs:
-        return pd.Series(dtype=float)
+        return pd.Series(dtype=float, index=pd.DatetimeIndex([]))
     df = pd.DataFrame(obs)
     df["date"] = pd.to_datetime(df["date"])
     df["value"] = pd.to_numeric(df["value"], errors="coerce")
@@ -105,7 +105,7 @@ def load(series_id: str, start_date: str):
     try:
         return fred_series(series_id, start_date), None
     except Exception as exc:  # noqa: BLE001
-        return pd.Series(dtype=float), str(exc)
+        return pd.Series(dtype=float, index=pd.DatetimeIndex([])), str(exc)
 
 
 @st.cache_data(ttl=6 * 3600, show_spinner=False)
@@ -116,7 +116,7 @@ def stooq_series(ticker: str, start_date: str) -> pd.Series:
     r.raise_for_status()
     df = pd.read_csv(io.StringIO(r.text))
     if "Date" not in df.columns or "Close" not in df.columns:
-        return pd.Series(dtype=float)  # Stooq returned a limit/no-data message
+        return pd.Series(dtype=float, index=pd.DatetimeIndex([]))  # Stooq returned a limit/no-data message
     df["Date"] = pd.to_datetime(df["Date"], errors="coerce")
     s = df.dropna(subset=["Date"]).set_index("Date")["Close"]
     s = pd.to_numeric(s, errors="coerce").dropna()
@@ -129,7 +129,7 @@ def load_stooq(ticker: str, start_date: str):
     try:
         return stooq_series(ticker, start_date), None
     except Exception as exc:  # noqa: BLE001
-        return pd.Series(dtype=float), str(exc)
+        return pd.Series(dtype=float, index=pd.DatetimeIndex([])), str(exc)
 
 
 def _local(tag: str) -> str:
@@ -174,7 +174,7 @@ def treasury_rates(window_days: int):
         except Exception as exc:  # noqa: BLE001
             err = str(exc)
     if not frames:
-        return pd.Series(dtype=float), pd.Series(dtype=float), err
+        return pd.Series(dtype=float, index=pd.DatetimeIndex([])), pd.Series(dtype=float, index=pd.DatetimeIndex([])), err
     df = pd.concat(frames)
     df = df[~df.index.duplicated(keep="last")].sort_index()
     return df["BC_2YEAR"].dropna(), df["BC_10YEAR"].dropna(), err
@@ -301,7 +301,7 @@ if FRED_OK:
     if errors:
         st.info("Some FRED series could not be loaded right now: " + ", ".join(errors.keys()))
 else:
-    data = {sid: pd.Series(dtype=float) for sid in SERIES}
+    data = {sid: pd.Series(dtype=float, index=pd.DatetimeIndex([])) for sid in SERIES}
 
 all_dates = [s.index[-1] for s in list(data.values()) + [t2_all, t10_all] if not s.empty]
 as_of = max(all_dates).date().isoformat() if all_dates else "—"
